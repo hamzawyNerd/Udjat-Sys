@@ -24,6 +24,12 @@ This is a different dataset, not a split of the AraBERT corpus. The inspected wo
 
 ## Model and evaluation notes
 
-The SVC model and TF-IDF vectorizer are packaged for inference. No training script or SVC evaluation report was found in the supplied materials. AraBERT's source config stores generic `id2label` names (`LABEL_0`, `LABEL_1`, `LABEL_2`); its training notebook defines the semantic order as negative, positive, neutral. TensorFlow was not installed in the inspected environment, so conversion of the TensorFlow checkpoint was skipped. The optional conversion script is documented in the root README.
+The packaged SVC and TF-IDF vectorizer are used for binary inference. `Udjat.py` decodes its emoji dictionary, removes punctuation except Unicode word characters, whitespace, `!`, `$`, `?`, Arabic comma, and period, removes NLTK Arabic stopwords, strips PyArabic diacritics, removes stopwords again, and applies the ISRI stemmer before vectorization. The serialized estimator's kernel and training configuration are not documented in the supplied source.
+
+The AraBERT config identifies `aubmindlab/bert-base-arabertv01` and `BertForSequenceClassification` (12 transformer layers, 12 attention heads, hidden size 768, three output labels). Its notebook uses ktrain's Transformer preprocessing at `maxlen=128`. The config itself stores generic `id2label` names (`LABEL_0`, `LABEL_1`, `LABEL_2`); the notebook defines the semantic order as negative, positive, neutral.
+
+For opinion grouping, the implementation cleans text with the supplied clustering stopword list, applies ISRI stemming, transforms text to TF-IDF, reduces it to two LSA dimensions, and selects a KMeans cluster count by silhouette score. It returns frequent terms and the comment nearest each cluster center.
+
+No training script or SVC evaluation report was found in the supplied materials. TensorFlow was not installed in the inspected environment, so conversion of the AraBERT checkpoint was skipped. The optional conversion script is documented in the root README.
 
 Do not interpret sample counts, model outputs, or discovered clusters as representative public-opinion estimates. The available files do not provide the sampling and annotation evidence needed for that conclusion.

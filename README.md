@@ -23,6 +23,12 @@ The repository includes two distinct training artifacts:
 
 The notebook also contains a prose claim of `96.37%` validation accuracy, but that is not supported by its recorded run output and is not reported here as a measured result. No independent test-set score was found for either model. AraBERT conversion was **skipped** in the inspected environment because TensorFlow is not installed. Its source config uses generic IDs `0=LABEL_0`, `1=LABEL_1`, `2=LABEL_2`; the training notebook maps these to negative, positive, and neutral, respectively.
 
+### Model architectures and text processing
+
+- **SVC baseline:** the packaged scikit-learn SVC consumes TF-IDF features. Its preprocessing follows `Udjat.py`: replace known emoji with Arabic descriptions; remove punctuation except Unicode word characters, whitespace, `!`, `$`, `?`, Arabic comma, and period; remove NLTK Arabic stopwords; strip Arabic diacritics with PyArabic; remove stopwords again; then apply NLTK's ISRI stemmer. The supplied files do not document the estimator's kernel or training configuration.
+- **AraBERT:** the source config identifies `aubmindlab/bert-base-arabertv01` and `BertForSequenceClassification`, with 12 transformer layers, 12 attention heads, 768 hidden units, and three output labels. The training notebook uses ktrain's Transformer preprocessing with `maxlen=128` and the mapping documented above.
+- **Opinion grouping:** comment text is cleaned with the project's Arabic clustering stopword list and ISRI stemming, transformed to TF-IDF, reduced to two LSA dimensions, then clustered with KMeans. The app selects a cluster count by silhouette score and reports frequent terms plus the comment nearest each cluster center.
+
 The project owner identifies the AraBERT corpus as Arabic tweets collected and annotated by the author. The supplied artifacts do not document the collection dates or method, sampling procedure, annotation rubric, or annotator agreement. Notebook prose describes a hotel-review dataset, while its executed code loads the workbook described above; this inconsistency is unresolved. See [data/README.md](data/README.md) for the full data notes.
 
 These are prototype classifiers and unsupervised clusters, not validated population measurements. Their outputs may reflect class imbalance, source selection, model error, and changing platform/API coverage. The complete training datasets are not included.
@@ -65,7 +71,7 @@ The script loads `D:\OldDev\SA_FT\finetune\arabic_predictor` with `AutoModelForS
 
 Add credentials only through Streamlit secrets, never in source files. For local use, create `.streamlit/secrets.toml` (ignored by Git) with the relevant values. Optional summaries use `GROQ_API_KEY` first, then `GEMINI_API_KEY`; with neither configured, no external summary service is called.
 
-For Streamlit Community Cloud, select this repository, set the app entry point to `app.py`, and add any API credentials under the app's **Secrets** settings. Sources requiring missing credentials are shown disabled with an Arabic explanation. Google News and Bluesky can be used without keys.
+For Streamlit Community Cloud, use a Python 3.11 runtime, select this repository, set the app entry point to `app.py`, and add any API credentials under the app's **Secrets** settings. The Python version matters because the pinned scikit-learn baseline is not intended for Python 3.12 or newer. Sources requiring missing credentials are shown disabled with an Arabic explanation. Google News and Bluesky can be used without keys.
 
 ## Project layout
 
