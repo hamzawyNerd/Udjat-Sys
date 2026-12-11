@@ -1,6 +1,7 @@
 """Formatting helpers for mixed Arabic and left-to-right display text."""
 
 import re
+from collections.abc import Sequence
 from datetime import date
 from html import escape
 
@@ -44,3 +45,23 @@ def metadata_caption(item: dict[str, str]) -> str:
         if item.get(key)
     )
     return " · ".join(parts)
+
+
+def select_diverse_examples(items: Sequence[dict[str, str]]) -> list[dict[str, str]]:
+    examples = []
+    selected_indices = set()
+    seen_sources = set()
+    for index, item in enumerate(items):
+        source = item.get("source", "")
+        if source not in seen_sources:
+            examples.append(item)
+            selected_indices.add(index)
+            seen_sources.add(source)
+            if len(examples) == 5:
+                return examples
+    for index, item in enumerate(items):
+        if index not in selected_indices:
+            examples.append(item)
+            if len(examples) == 5:
+                break
+    return examples

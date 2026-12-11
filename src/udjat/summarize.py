@@ -142,7 +142,7 @@ def _template(counts: Mapping[str, int], clusters: Sequence[Mapping[str, Any]]) 
     )
 
 
-def _prompt(counts, clusters, query, headlines=None):
+def _prompt(counts, query, headlines=None):
     total = sum(int(v) for v in counts.values())
     lines = [
         f"الموضوع: {query}",
@@ -151,9 +151,6 @@ def _prompt(counts, clusters, query, headlines=None):
         f"إيجابي: {int(counts.get('positive', 0))}",
         f"محايد: {int(counts.get('neutral', 0))}",
     ]
-    for i, item in enumerate(clusters[:5], 1):
-        terms = "، ".join(str(t) for t in item.get("top_terms", []))
-        lines.append(f"المجموعة {i}: {int(item['count'])} تعليق، كلمات المجموعة: {terms}")
     if headlines:
         lines.append(f"عدد العناوين الصحفية: {len(headlines)}")
         for title in headlines[:3]:
@@ -161,7 +158,6 @@ def _prompt(counts, clusters, query, headlines=None):
     return (
         "اكتب ملخصًا عربيًا قصيرًا ومحايدًا اعتمادًا على الأرقام التالية فقط.\n"
         "قواعد صارمة: استخدم إجمالي التعليقات المحللة كما هو مكتوب ولا تحسبه بنفسك. "
-        "لا تصف كلمات أي مجموعة بأنها سلبية أو إيجابية؛ هي مجرد كلمات المجموعة. "
         "اذكر التغطية الصحفية إن وجدت. لا تضف أي رقم أو معلومة غير مذكورة.\n\n"
         + "\n".join(lines)
     )
@@ -183,7 +179,7 @@ def summarize(
 
     import requests
 
-    prompt = _prompt(counts, clusters, query, headlines)
+    prompt = _prompt(counts, query, headlines)
     if groq_key:
         if not groq_model:
             groq_model = _cached_groq_model()

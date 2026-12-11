@@ -22,24 +22,21 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("إيجابي: 1", result)
         self.assertNotIn("محايد", result)
 
-    def test_prompt_includes_counts_clusters_and_first_three_headlines(self):
+    def test_prompt_includes_counts_and_first_three_headlines(self):
         self.assertEqual(
             _prompt(
                 {"negative": 2, "positive": 1},
-                [{"count": 3, "top_terms": ["الوزير", "المشاريع"]}],
                 "الاقتصاد",
                 ["عنوان أول", "عنوان ثان", "عنوان ثالث", "عنوان رابع"],
             ),
             "اكتب ملخصًا عربيًا قصيرًا ومحايدًا اعتمادًا على الأرقام التالية فقط.\n"
             "قواعد صارمة: استخدم إجمالي التعليقات المحللة كما هو مكتوب ولا تحسبه بنفسك. "
-            "لا تصف كلمات أي مجموعة بأنها سلبية أو إيجابية؛ هي مجرد كلمات المجموعة. "
             "اذكر التغطية الصحفية إن وجدت. لا تضف أي رقم أو معلومة غير مذكورة.\n\n"
             "الموضوع: الاقتصاد\n"
             "إجمالي التعليقات المحللة: 3\n"
             "سلبي: 2\n"
             "إيجابي: 1\n"
             "محايد: 0\n"
-            "المجموعة 1: 3 تعليق، كلمات المجموعة: الوزير، المشاريع\n"
             "عدد العناوين الصحفية: 4\n"
             "عنوان: عنوان أول\n"
             "عنوان: عنوان ثان\n"
@@ -66,7 +63,7 @@ class SummaryTests(unittest.TestCase):
                 "ملخص",
             )
 
-        prompt.assert_called_once_with(counts, clusters, "الأسعار", headlines)
+        prompt.assert_called_once_with(counts, "الأسعار", headlines)
 
 
 if __name__ == "__main__":

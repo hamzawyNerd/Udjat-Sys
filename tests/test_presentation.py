@@ -1,6 +1,11 @@
 import unittest
 
-from udjat.presentation import bidi_markup, format_display_date, metadata_caption
+from udjat.presentation import (
+    bidi_markup,
+    format_display_date,
+    metadata_caption,
+    select_diverse_examples,
+)
 
 
 class PresentationTests(unittest.TestCase):
@@ -33,6 +38,21 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(
             bidi_markup("النتيجة 42."),
             'النتيجة <span dir="ltr">42</span>.',
+        )
+
+    def test_examples_take_distinct_sources_before_filling(self):
+        items = [
+            {"source": "Video A", "text": "A1"},
+            {"source": "Video B", "text": "B1"},
+            {"source": "Video A", "text": "A2"},
+            {"source": "Video C", "text": "C1"},
+            {"source": "Video B", "text": "B2"},
+            {"source": "Video D", "text": "D1"},
+        ]
+
+        self.assertEqual(
+            [item["text"] for item in select_diverse_examples(items)],
+            ["A1", "B1", "C1", "D1", "A2"],
         )
 
 

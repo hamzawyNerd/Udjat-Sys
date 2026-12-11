@@ -14,6 +14,7 @@ import streamlit as st
 from udjat import arabert, opinions, sentiment, summarize
 from udjat.presentation import bidi_markup as _bidi_markup
 from udjat.presentation import metadata_caption as _metadata_caption
+from udjat.presentation import select_diverse_examples
 from udjat.sources import SOURCES, upload
 from udjat.sources.common import SourceError
 
@@ -236,8 +237,11 @@ else:
                     continue
                 pct = counts[key] / total * 100
                 st.markdown(
-                    f'<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:14px"><span>{_arabic_label(key)}</span><span dir="ltr">{pct:.1f}%</span></div>'
-                    f'<div style="background:#E8E1D2;border-radius:6px;height:14px"><div style="width:{pct:.1f}%;background:{colour};height:14px;border-radius:6px"></div></div></div>',
+                    f'<div dir="rtl" style="direction:rtl;margin:8px 0">'
+                    f'<div dir="rtl" style="direction:rtl;display:flex;justify-content:space-between;font-size:14px">'
+                    f'<span>{_arabic_label(key)}</span><span dir="ltr">{pct:.1f}%</span></div>'
+                    f'<div dir="rtl" style="direction:rtl;display:flex;justify-content:flex-start;background:#E8E1D2;border-radius:6px;height:14px">'
+                    f'<div style="width:{pct:.1f}%;background:{colour};height:14px;border-radius:6px"></div></div></div>',
                     unsafe_allow_html=True,
                 )
             st.caption(
@@ -266,7 +270,7 @@ else:
             st.info("لا توجد مجموعات قابلة للعرض.")
 
         st.subheader("خمسة أمثلة من التعليقات")
-        examples = opinion_items[:5]
+        examples = select_diverse_examples(opinion_items)
         if examples:
             for item in examples:
                 st.markdown(f"- {_bidi_markup(item['text'])}", unsafe_allow_html=True)
