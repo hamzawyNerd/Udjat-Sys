@@ -7,7 +7,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "src"))
 
 from collections import Counter
 
-import pandas as pd
 import streamlit as st
 
 from udjat import arabert, opinions, sentiment, summarize
@@ -192,11 +191,20 @@ else:
                 column.metric(_arabic_label(key), f"{percentage:.1f}%", f"{counts[key]} تعليق")
             if not model_is_arabert:
                 st.caption("الموديل الحالي ثنائي: إيجابي أو سلبي")
-            chart = pd.DataFrame(
-                {"النسبة المئوية": [counts[key] / total * 100 for key in display_labels]},
-                index=[_arabic_label(key) for key in display_labels],
-            )
-            st.bar_chart(chart)
+            total = sum(counts.values()) or 1
+            for key, colour in (
+                ("positive", "#C9A227"),
+                ("negative", "#10357A"),
+                ("neutral", "#8C7B5A"),
+            ):
+                if counts.get(key, 0) == 0:
+                    continue
+                pct = counts[key] / total * 100
+                st.markdown(
+                    f'<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:14px"><span>{_arabic_label(key)}</span><span>{pct:.1f}%</span></div>'
+                    f'<div style="background:#E8E1D2;border-radius:6px;height:14px"><div style="width:{pct:.1f}%;background:{colour};height:14px;border-radius:6px"></div></div></div>',
+                    unsafe_allow_html=True,
+                )
 
         st.subheader("أبرز مجموعات الرأي")
         if clusters:
