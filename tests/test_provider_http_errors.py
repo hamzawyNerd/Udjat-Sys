@@ -1,6 +1,7 @@
 import sys
 import types
 import unittest
+from collections import Counter
 from unittest.mock import patch
 
 from udjat.sources import youtube
@@ -139,6 +140,64 @@ class ProviderHTTPErrorTests(unittest.TestCase):
 
         self.assertEqual(attempts, 2)
         sleep.assert_called_once_with(2)
+
+    def test_youtube_spreads_comments_across_ten_videos_with_a_300_cap(self):
+        requests = fake_requests_module()
+        comment_limits = []
+        search_limits = []
+
+        def get(url, **kwargs):
+            params = kwargs["params"]
+            if url.endswith("/search"):
+                search_limits.append(params["maxResults"])
+                return FakeJSONResponse(
+                    {
+                        "items": [
+                            {
+                                "id": {"videoId": f"video-{index}"},
+                                "snippet": {"title": f"Video {index}"},
+                            }
+                            for index in range(10)
+                        ]
+                    }
+                )
+
+            comment_limits.append(params["maxResults"])
+            video_id = params["videoId"]
+            return FakeJSONResponse(
+                {
+                    "items": [
+                        {
+                            "snippet": {
+                                "topLevelComment": {
+                                    "id": f"{video_id}-{index}",
+                                    "snippet": {
+                                        "textDisplay": f"comment {index}",
+                                        "publishedAt": "2026-11-15T23:32:38Z",
+                                    },
+                                }
+                            }
+                        }
+                        for index in range(40)
+                    ]
+                }
+            )
+
+        requests.get = get
+        with (
+            patch.dict(sys.modules, {"requests": requests}),
+            patch("udjat.sources.youtube.get_secret", return_value="placeholder"),
+            patch("udjat.sources.youtube.time.sleep"),
+        ):
+            items = youtube.fetch("مصر")
+
+        sources = Counter(item["source"] for item in items)
+        self.assertEqual(len(items), 300)
+        self.assertEqual(search_limits, [10])
+        self.assertEqual(comment_limits, [40] * 7 + [20])
+        self.assertEqual(sources["YouTube — Video 0"], 40)
+        self.assertEqual(sources["YouTube — Video 7"], 20)
+        self.assertEqual(len(sources), 8)
 
     def test_youtube_skips_videos_with_disabled_comments(self):
         requests = fake_requests_module()

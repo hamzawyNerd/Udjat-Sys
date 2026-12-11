@@ -70,7 +70,7 @@ def fetch(query: str) -> list[dict[str, str]]:
                 "regionCode": "EG",
                 "relevanceLanguage": "ar",
                 "publishedAfter": published_after.isoformat().replace("+00:00", "Z"),
-                "maxResults": 5,
+                "maxResults": 10,
             },
         )
     except requests.HTTPError as exc:
@@ -81,7 +81,7 @@ def fetch(query: str) -> list[dict[str, str]]:
         raise SourceError("تعذر الاتصال بواجهة YouTube Data API.") from exc
 
     items: list[dict[str, str]] = []
-    for video in search.get("items", [])[:5]:
+    for video in search.get("items", [])[:10]:
         video_id = video.get("id", {}).get("videoId")
         if not video_id:
             continue
@@ -96,7 +96,7 @@ def fetch(query: str) -> list[dict[str, str]]:
                     "videoId": video_id,
                     "order": "relevance",
                     "textFormat": "plainText",
-                    "maxResults": min(60, 300 - len(items)),
+                    "maxResults": min(40, 300 - len(items)),
                 },
             )
         except requests.HTTPError as exc:
@@ -111,7 +111,7 @@ def fetch(query: str) -> list[dict[str, str]]:
         except requests.RequestException as exc:
             raise SourceError("تعذر الاتصال بواجهة YouTube Data API لجلب التعليقات.") from exc
 
-        for entry in comment_response.get("items", []):
+        for entry in comment_response.get("items", [])[:40]:
             comment = entry["snippet"]["topLevelComment"]
             details = comment["snippet"]
             items.append(

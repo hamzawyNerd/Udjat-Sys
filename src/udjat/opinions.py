@@ -3,6 +3,7 @@
 import re
 import string
 import warnings
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +23,11 @@ def _load_cluster_stopwords() -> set[str]:
     return {word.strip() for word in _STOPWORDS_PATH.read_text(encoding="utf-8").splitlines() if word.strip()}
 
 
-def _preprocess(text: str, stop_words: set[str]) -> str:
+def _original_tokens(text: str, stop_words: set[str]) -> list[str]:
     from nltk import word_tokenize
-    from nltk.stem.isri import ISRIStemmer
     from pyarabic.araby import is_arabicrange
 
-    cleaned = str(text).replace("ة", "ه")
+    cleaned = str(text)
     cleaned = _RT.sub("", cleaned)
     cleaned = _URL.sub("", cleaned)
     cleaned = _ARABIC_PUNCTUATION.sub("", cleaned)
@@ -36,13 +36,51 @@ def _preprocess(text: str, stop_words: set[str]) -> str:
     cleaned = _ELLIPSIS.sub("", cleaned)
     cleaned = _LATIN_OR_DIGITS.sub("", cleaned)
 
+    tokens = []
+    for token in word_tokenize(cleaned, preserve_line=True):
+        normalized = token.replace("ة", "ه")
+        if (
+            is_arabicrange(token)
+            and normalized not in stop_words
+            and token not in string.punctuation
+        ):
+            tokens.append(token)
+    return tokens
+
+
+def _preprocess(
+    text: str,
+    stop_words: set[str],
+    *,
+    original_tokens: list[str] | None = None,
+) -> str:
+    from nltk.stem.isri import ISRIStemmer
+
+    tokens = _original_tokens(text, stop_words)
+    if original_tokens is not None:
+        original_tokens.extend(tokens)
     stemmer = ISRIStemmer()
-    tokens = [
-        stemmer.stem(token)
-        for token in word_tokenize(cleaned, preserve_line=True)
-        if is_arabicrange(token) and token not in stop_words and token not in string.punctuation
-    ]
-    return " ".join(tokens)
+    return " ".join(stemmer.stem(token.replace("ة", "ه")) for token in tokens)
+
+
+def _top_original_terms(
+    stems: list[str],
+    original_tokens: list[str],
+    stemmer: Any,
+) -> list[str]:
+    forms_by_stem: dict[str, Counter[str]] = {}
+    for token in original_tokens:
+        stem = stemmer.stem(token.replace("ة", "ه"))
+        forms_by_stem.setdefault(stem, Counter())[token] += 1
+
+    terms = []
+    for stem in stems:
+        forms = forms_by_stem.get(stem)
+        if forms:
+            original = forms.most_common(1)[0][0]
+            if original not in terms:
+                terms.append(original)
+    return terms
 
 
 def cluster_comments(
@@ -62,19 +100,31 @@ def cluster_comments(
         return []
 
     stop_words = _load_cluster_stopwords()
-    processed = [_preprocess(text, stop_words) for text in comments]
-    retained = [(original, clean) for original, clean in zip(comments, processed) if clean]
+    original_tokens: list[list[str]] = []
+    processed = []
+    for text in comments:
+        tokens: list[str] = []
+        processed.append(_preprocess(text, stop_words, original_tokens=tokens))
+        original_tokens.append(tokens)
+    retained = [
+        (original, clean, tokens)
+        for original, clean, tokens in zip(comments, processed, original_tokens)
+        if clean
+    ]
     if len({item[1] for item in retained}) < 3:
         return []
     originals = [item[0] for item in retained]
     clean_texts = [item[1] for item in retained]
+    retained_tokens = [item[2] for item in retained]
 
     from sklearn.cluster import KMeans
     from sklearn.decomposition import TruncatedSVD
     from sklearn.exceptions import ConvergenceWarning
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics import silhouette_score
+    from nltk.stem.isri import ISRIStemmer
 
+    stemmer = ISRIStemmer()
     vectorizer = TfidfVectorizer()
     tfidf = vectorizer.fit_transform(clean_texts)
     if tfidf.shape[1] < 2:
@@ -120,6 +170,13 @@ def cluster_comments(
             continue
         mean_weights = tfidf[members].mean(axis=0).A1
         term_indices = mean_weights.argsort()[::-1][:top_terms]
+        selected_stems = [
+            str(terms[index]) for index in term_indices if mean_weights[index] > 0
+        ]
+        cluster_tokens = [
+            token for member in members for token in retained_tokens[member]
+        ]
+        display_terms = _top_original_terms(selected_stems, cluster_tokens, stemmer)
         center = model.cluster_centers_[cluster_id]
         representative_index = min(
             members,
@@ -129,7 +186,7 @@ def cluster_comments(
             {
                 "cluster_id": cluster_id + 1,
                 "count": len(members),
-                "top_terms": [str(terms[index]) for index in term_indices if mean_weights[index] > 0],
+                "top_terms": display_terms,
                 "representative": originals[representative_index],
             }
         )
