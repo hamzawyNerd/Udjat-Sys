@@ -1,3 +1,5 @@
+<img src="assets/udjat-eye.svg" width="64" alt="Udjat">
+
 # Udjat (اسأل مصر)
 
 **Live demo:** https://udjat-sys-dyr4wqfev7q82yyldkz6c5.streamlit.app

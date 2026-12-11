@@ -64,12 +64,15 @@ _ensure_nltk_stopwords()
 st.markdown(
     """
     <style>
-    .stApp { direction: rtl; }
-    [data-testid="stMetricValue"], .stMarkdown, label { text-align: right; }
+    @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600&display=swap');
+    html, body, [class*="css"], .stApp { font-family: 'Cairo', sans-serif; direction: rtl; }
+    h1, h2, h3 { font-family: 'Amiri', serif; color: #10357A; }
+    .stMarkdown, label, [data-testid="stMetricValue"] { text-align: right; color: #10357A; }
     </style>
     """,
     unsafe_allow_html=True,
 )
+st.image("assets/udjat-eye.svg", width=64)
 st.title("Udjat — اسأل مصر")
 st.write("محرك لتحليل الرأي العام العربي من مصادر مفتوحة، مع توضيح المصادر والبيانات المتاحة.")
 
