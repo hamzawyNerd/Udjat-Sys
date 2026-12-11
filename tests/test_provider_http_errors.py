@@ -49,6 +49,7 @@ class ProviderHTTPErrorTests(unittest.TestCase):
         with (
             patch.dict(sys.modules, {"requests": fake_requests_module()}),
             patch("udjat.sources.youtube.get_secret", return_value="placeholder"),
+            patch("udjat.sources.youtube.time.sleep"),
         ):
             with self.assertRaises(SourceError) as context:
                 youtube.fetch("مصر")
@@ -82,12 +83,42 @@ class ProviderHTTPErrorTests(unittest.TestCase):
         with (
             patch.dict(sys.modules, {"requests": requests}),
             patch("udjat.sources.youtube.get_secret", return_value="placeholder"),
+            patch("udjat.sources.youtube.time.sleep"),
         ):
             with self.assertRaises(SourceError) as context:
                 youtube.fetch("مصر")
 
         self.assertIn("HTTP 403", str(context.exception))
         self.assertIn("Comment access denied", str(context.exception))
+
+    def test_youtube_retries_once_after_two_seconds(self):
+        requests = fake_requests_module()
+        attempts = 0
+
+        class SearchResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"items": []}
+
+        def get(url, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise FakeRequestException("temporary connection failure")
+            return SearchResponse()
+
+        requests.get = get
+        with (
+            patch.dict(sys.modules, {"requests": requests}),
+            patch("udjat.sources.youtube.get_secret", return_value="placeholder"),
+            patch("udjat.sources.youtube.time.sleep") as sleep,
+        ):
+            self.assertEqual(youtube.fetch("مصر"), [])
+
+        self.assertEqual(attempts, 2)
+        sleep.assert_called_once_with(2)
 
     def test_youtube_skips_videos_with_disabled_comments(self):
         requests = fake_requests_module()
@@ -119,6 +150,7 @@ class ProviderHTTPErrorTests(unittest.TestCase):
         with (
             patch.dict(sys.modules, {"requests": requests}),
             patch("udjat.sources.youtube.get_secret", return_value="placeholder"),
+            patch("udjat.sources.youtube.time.sleep"),
         ):
             self.assertEqual(youtube.fetch("مصر"), [])
 

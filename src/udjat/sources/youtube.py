@@ -1,6 +1,8 @@
 """YouTube Data API v3 comments."""
 
 from datetime import datetime, timedelta, timezone
+import time
+from typing import Any
 
 from udjat.sources.common import (
     NotConfigured,
@@ -33,6 +35,18 @@ def _http_detail(exc: Exception) -> str:
     return f"HTTP {status}: {message}"
 
 
+def _get_json(requests_module: Any, url: str, params: dict[str, Any]) -> dict[str, Any]:
+    try:
+        response = requests_module.get(url, params=params, timeout=20)
+        response.raise_for_status()
+        return response.json()
+    except requests_module.RequestException:
+        time.sleep(2)
+        response = requests_module.get(url, params=params, timeout=20)
+        response.raise_for_status()
+        return response.json()
+
+
 def fetch(query: str) -> list[dict[str, str]]:
     api_key = get_secret("YOUTUBE_API_KEY")
     if not api_key:
@@ -44,9 +58,10 @@ def fetch(query: str) -> list[dict[str, str]]:
 
     published_after = (datetime.now(timezone.utc) - timedelta(days=60)).replace(microsecond=0)
     try:
-        response = requests.get(
+        search = _get_json(
+            requests,
             _SEARCH_URL,
-            params={
+            {
                 "key": api_key,
                 "part": "id,snippet",
                 "q": query,
@@ -57,10 +72,7 @@ def fetch(query: str) -> list[dict[str, str]]:
                 "publishedAfter": published_after.isoformat().replace("+00:00", "Z"),
                 "maxResults": 5,
             },
-            timeout=20,
         )
-        response.raise_for_status()
-        search = response.json()
     except requests.HTTPError as exc:
         raise SourceError(f"{_HTTP_ERROR_PREFIX} {_http_detail(exc)}") from exc
     except ValueError as exc:
@@ -75,9 +87,10 @@ def fetch(query: str) -> list[dict[str, str]]:
             continue
         title = video.get("snippet", {}).get("title", "YouTube")
         try:
-            response = requests.get(
+            comment_response = _get_json(
+                requests,
                 _COMMENTS_URL,
-                params={
+                {
                     "key": api_key,
                     "part": "snippet",
                     "videoId": video_id,
@@ -85,10 +98,7 @@ def fetch(query: str) -> list[dict[str, str]]:
                     "textFormat": "plainText",
                     "maxResults": min(60, 300 - len(items)),
                 },
-                timeout=20,
             )
-            response.raise_for_status()
-            comment_response = response.json()
         except requests.HTTPError as exc:
             status, message, reasons = http_error_details(exc)
             if "commentsDisabled" in reasons:

@@ -6,6 +6,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "src"))
 
 from collections import Counter
+from html import escape
 
 import streamlit as st
 
@@ -59,15 +60,27 @@ def _arabic_label(label: str) -> str:
     return {"negative": "سلبي", "positive": "إيجابي", "neutral": "محايد"}.get(label, label)
 
 
+def _metadata_caption(item: dict[str, str]) -> str:
+    parts = (
+        f'<span dir="ltr">{escape(item[key])}</span>'
+        for key in ("source", "date")
+        if item.get(key)
+    )
+    return " · ".join(parts)
+
+
 st.set_page_config(page_title="Udjat | اسأل مصر", page_icon="🇪🇬", layout="wide")
 _ensure_nltk_stopwords()
 st.markdown(
     """
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Cairo:wght@400;600&display=swap');
-    html, body, [class*="css"], .stApp { font-family: 'Cairo', sans-serif; direction: rtl; }
+    html, body, [class*="css"], .stApp { font-family: 'Cairo', sans-serif; }
+    .stApp { direction: rtl; }
     h1, h2, h3 { font-family: 'Amiri', serif; color: #10357A; }
     .stMarkdown, label, [data-testid="stMetricValue"] { text-align: right; color: #10357A; }
+    .stMarkdown p, .stMarkdown li { unicode-bidi: plaintext; }
+    pre, code, [data-testid="stCode"] { direction: ltr; text-align: left; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -191,7 +204,7 @@ else:
             metric_columns = st.columns(len(display_labels))
             for column, key in zip(metric_columns, display_labels):
                 percentage = counts[key] / total * 100 if total else 0
-                column.metric(_arabic_label(key), f"{percentage:.1f}%", f"{counts[key]} تعليق")
+                column.metric(_arabic_label(key), f"{percentage:.1f}%")
             if not model_is_arabert:
                 st.caption("الموديل الحالي ثنائي: إيجابي أو سلبي")
             total = sum(counts.values()) or 1
@@ -208,6 +221,12 @@ else:
                     f'<div style="background:#E8E1D2;border-radius:6px;height:14px"><div style="width:{pct:.1f}%;background:{colour};height:14px;border-radius:6px"></div></div></div>',
                     unsafe_allow_html=True,
                 )
+            st.caption(
+                "أعداد التعليقات: "
+                + " · ".join(
+                    f"{_arabic_label(key)}: {counts[key]}" for key in display_labels
+                )
+            )
 
         st.subheader("أبرز مجموعات الرأي")
         if clusters:
@@ -225,7 +244,9 @@ else:
         if examples:
             for item in examples:
                 st.markdown(f"- {item['text']}")
-                st.caption(" · ".join(part for part in (item.get("source", ""), item.get("date", "")) if part))
+                metadata = _metadata_caption(item)
+                if metadata:
+                    st.caption(metadata, unsafe_allow_html=True)
         else:
             st.info("لا توجد تعليقات متاحة.")
 
@@ -238,7 +259,9 @@ else:
                 st.markdown(f"- [{title}]({item['url']})")
             else:
                 st.markdown(f"- {title}")
-            st.caption(" · ".join(part for part in (item.get("source", ""), item.get("date", "")) if part))
+            metadata = _metadata_caption(item)
+            if metadata:
+                st.caption(metadata, unsafe_allow_html=True)
 
     with tab_summary:
         st.subheader("ملخص النتائج")
