@@ -4,6 +4,7 @@ from udjat.sources.common import SourceError, make_item
 
 name = "bluesky"
 label_ar = "منشورات Bluesky"
+default_selected = False
 _SEARCH_URL = "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts"
 
 
@@ -12,7 +13,7 @@ def available() -> bool:
 
 
 def availability_note() -> str:
-    return ""
+    return "قد لا يعمل من بعض السيرفرات"
 
 
 def fetch(query: str) -> list[dict[str, str]]:

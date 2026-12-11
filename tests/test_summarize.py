@@ -13,6 +13,12 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("سلبي: 2 (50.0%)", result)
         self.assertIn("سعر", result)
 
+    def test_binary_summary_omits_neutral_percent(self):
+        result = summarize({"negative": 2, "positive": 1}, [])
+        self.assertIn("سلبي: 2", result)
+        self.assertIn("إيجابي: 1", result)
+        self.assertNotIn("محايد", result)
+
 
 if __name__ == "__main__":
     unittest.main()

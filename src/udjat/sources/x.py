@@ -4,6 +4,7 @@ from udjat.sources.common import NotConfigured
 
 name = "x"
 label_ar = "منصة X"
+default_selected = False
 
 
 def available() -> bool:

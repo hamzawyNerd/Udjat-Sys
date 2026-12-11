@@ -2,7 +2,7 @@
 
 import re
 import string
-from collections import Counter
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -58,17 +58,20 @@ def cluster_comments(
         raise ValueError("max_clusters must be at least 2")
     if top_terms < 1:
         raise ValueError("top_terms must be positive")
+    if len({text.strip() for text in comments if text.strip()}) < 3:
+        return []
 
     stop_words = _load_cluster_stopwords()
     processed = [_preprocess(text, stop_words) for text in comments]
     retained = [(original, clean) for original, clean in zip(comments, processed) if clean]
-    if len(retained) < 3:
-        raise ValueError("At least three non-empty Arabic comments are required for clustering.")
+    if len({item[1] for item in retained}) < 3:
+        return []
     originals = [item[0] for item in retained]
     clean_texts = [item[1] for item in retained]
 
     from sklearn.cluster import KMeans
     from sklearn.decomposition import TruncatedSVD
+    from sklearn.exceptions import ConvergenceWarning
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics import silhouette_score
 
@@ -90,7 +93,9 @@ def cluster_comments(
             max_iter=500,
             n_init=10,
         )
-        labels = candidate.fit_predict(reduced)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ConvergenceWarning)
+            labels = candidate.fit_predict(reduced)
         if 1 < len(set(labels)) < sample_count:
             scores.append((silhouette_score(reduced, labels), cluster_count))
     if not scores:
@@ -104,7 +109,9 @@ def cluster_comments(
         max_iter=500,
         n_init=10,
     )
-    labels = model.fit_predict(reduced)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        labels = model.fit_predict(reduced)
     terms = vectorizer.get_feature_names_out()
     clusters: list[dict[str, Any]] = []
     for cluster_id in range(cluster_count):

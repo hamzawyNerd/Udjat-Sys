@@ -6,6 +6,7 @@ from udjat.sources.common import NotConfigured, SourceError, get_secret, make_it
 
 name = "reddit"
 label_ar = "منشورات Reddit"
+default_selected = False
 
 
 def available() -> bool:

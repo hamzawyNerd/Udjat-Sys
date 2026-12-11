@@ -7,6 +7,7 @@ from udjat.sources.common import NotConfigured, SourceError, get_secret, make_it
 
 name = "youtube"
 label_ar = "تعليقات يوتيوب"
+default_selected = True
 
 
 def available() -> bool:

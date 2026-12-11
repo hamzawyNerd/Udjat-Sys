@@ -5,7 +5,7 @@ Udjat is a research prototype for exploring Arabic public opinion. It collects p
 ## What it does
 
 1. Search a topic across the sources selected in the interface.
-2. Classify comments as negative, positive, or neutral using the available project model.
+2. Classify comments using the available project model: the SVC view is binary (negative/positive), while AraBERT displays negative/positive/neutral.
 3. Group similar Arabic comments with TF-IDF, two-dimensional LSA, and KMeans; show frequent terms and one representative comment per group.
 4. Display news headlines separately from opinion comments.
 5. Summarize the observed counts and groups in Arabic. Without an optional LLM key, the app uses a deterministic count-based template.
@@ -42,11 +42,10 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m pip install -e .
-python -m nltk.downloader stopwords
 streamlit run app.py
 ```
 
-The Arabic stopwords are loaded lazily; install the NLTK `stopwords` resource before running sentiment analysis. The app needs the SVC artifacts in `models/`, which are included in this repository.
+At startup, the app checks for the NLTK `stopwords` corpus and downloads it if missing. The app needs the SVC artifacts in `models/`, which are included in this repository.
 
 ### Optional AraBERT conversion
 

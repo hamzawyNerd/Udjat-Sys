@@ -10,6 +10,7 @@ from udjat.sources.common import NotConfigured, SourceError, make_item
 
 name = "upload"
 label_ar = "ملف تعليقات"
+default_selected = True
 _UPLOAD: contextvars.ContextVar[tuple[bytes, str] | None] = contextvars.ContextVar(
     "udjat_upload", default=None
 )

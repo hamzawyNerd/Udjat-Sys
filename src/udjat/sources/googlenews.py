@@ -6,6 +6,7 @@ from udjat.sources.common import SourceError, make_item
 
 name = "googlenews"
 label_ar = "أخبار Google"
+default_selected = True
 kind = "news"
 _RSS_URL = "https://news.google.com/rss/search"
 

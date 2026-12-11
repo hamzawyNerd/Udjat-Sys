@@ -22,6 +22,22 @@ def _load_arabert():
     return arabert.load_model()
 
 
+@st.cache_resource(show_spinner="جارٍ تجهيز كلمات التوقف...")
+def _ensure_nltk_stopwords() -> bool:
+    import nltk
+
+    try:
+        nltk.data.find("corpora/stopwords")
+    except LookupError:
+        if not nltk.download("stopwords", quiet=True):
+            raise RuntimeError("تعذر تنزيل مورد كلمات التوقف من NLTK.")
+        try:
+            nltk.data.find("corpora/stopwords")
+        except LookupError as exc:
+            raise RuntimeError("لم يظهر مورد كلمات التوقف بعد تنزيله.") from exc
+    return True
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_cached(source_name: str, query: str, upload_bytes: bytes, upload_name: str):
     source = _SOURCE_BY_NAME[source_name]
@@ -40,6 +56,7 @@ def _arabic_label(label: str) -> str:
 
 
 st.set_page_config(page_title="Udjat | اسأل مصر", page_icon="🇪🇬", layout="wide")
+_ensure_nltk_stopwords()
 st.markdown(
     """
     <style>
@@ -67,12 +84,12 @@ for index, source in enumerate(SOURCES):
     with columns[index % 2]:
         selected = st.checkbox(
             source.label_ar,
-            value=is_available,
+            value=source.default_selected,
             disabled=not is_available,
             help=note or None,
             key=f"source_{source.name}",
         )
-        if not is_available:
+        if not is_available or source.name == "bluesky":
             st.caption(note)
     if selected and is_available:
         selected_sources.append(source)
@@ -127,16 +144,24 @@ else:
     texts = [item["text"] for item in opinion_items if item.get("text", "").strip()]
 
     labels: list[str] = []
-    counts = {"negative": 0, "positive": 0, "neutral": 0}
+    counts = {"negative": 0, "positive": 0}
+    model_is_arabert = False
     clusters = []
     analysis_error = ""
     if texts:
         try:
-            if arabert.available():
+            model_is_arabert = arabert.available()
+            if model_is_arabert:
+                counts["neutral"] = 0
                 labels = arabert.predict(texts, model_bundle=_load_arabert())
             else:
                 labels = sentiment.predict(texts, artifacts=_load_svc())
-            counts = _sentiment_counts(labels)
+            all_counts = _sentiment_counts(labels)
+            counts = (
+                all_counts
+                if model_is_arabert
+                else {label: all_counts[label] for label in ("negative", "positive")}
+            )
         except (FileNotFoundError, RuntimeError, ValueError, TypeError) as exc:
             analysis_error = f"تعذر تحليل المشاعر: {exc}"
         if not analysis_error:
@@ -151,14 +176,20 @@ else:
         if not texts:
             st.info("لم تصل تعليقات قابلة للتحليل من المصادر المختارة.")
         elif labels:
-            total = sum(counts.values())
-            metric_columns = st.columns(3)
-            for column, key in zip(metric_columns, ("negative", "positive", "neutral")):
+            display_labels = ("negative", "positive", "neutral") if model_is_arabert else (
+                "negative",
+                "positive",
+            )
+            total = sum(counts[key] for key in display_labels)
+            metric_columns = st.columns(len(display_labels))
+            for column, key in zip(metric_columns, display_labels):
                 percentage = counts[key] / total * 100 if total else 0
                 column.metric(_arabic_label(key), f"{percentage:.1f}%", f"{counts[key]} تعليق")
+            if not model_is_arabert:
+                st.caption("الموديل الحالي ثنائي: إيجابي أو سلبي")
             chart = pd.DataFrame(
-                {"النسبة المئوية": [counts[key] / total * 100 for key in ("negative", "positive", "neutral")]},
-                index=[_arabic_label(key) for key in ("negative", "positive", "neutral")],
+                {"النسبة المئوية": [counts[key] / total * 100 for key in display_labels]},
+                index=[_arabic_label(key) for key in display_labels],
             )
             st.bar_chart(chart)
 
@@ -201,13 +232,13 @@ else:
         except summarize.SummaryProviderError as exc:
             st.error(str(exc))
         st.subheader("الأعداد المستخدمة")
-        st.json(
-            {
-                "عدد التعليقات المحللة": sum(counts.values()),
-                "سلبي": counts["negative"],
-                "إيجابي": counts["positive"],
-                "محايد": counts["neutral"],
-                "عدد العناوين الصحفية": len(news_items),
-                "عدد مجموعات الرأي": len(clusters),
-            }
-        )
+        displayed_counts = {
+            "عدد التعليقات المحللة": sum(counts.values()),
+            "سلبي": counts["negative"],
+            "إيجابي": counts["positive"],
+            "عدد العناوين الصحفية": len(news_items),
+            "عدد مجموعات الرأي": len(clusters),
+        }
+        if model_is_arabert:
+            displayed_counts["محايد"] = counts.get("neutral", 0)
+        st.json(displayed_counts)
