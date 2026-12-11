@@ -1,0 +1,10 @@
+streamlit
+pandas
+scikit-learn==1.3.2
+joblib
+nltk
+pyarabic
+requests
+feedparser
+praw
+google-api-python-client
