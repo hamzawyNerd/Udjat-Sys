@@ -142,23 +142,28 @@ def _template(counts: Mapping[str, int], clusters: Sequence[Mapping[str, Any]]) 
     )
 
 
-def _prompt(
-    counts: Mapping[str, int],
-    clusters: Sequence[Mapping[str, Any]],
-    query: str,
-) -> str:
-    facts = {
-        "query": query,
-        "sentiment_counts": {key: int(value) for key, value in counts.items()},
-        "clusters": [
-            {"count": int(item["count"]), "top_terms": list(item.get("top_terms", []))}
-            for item in clusters[:5]
-        ],
-    }
+def _prompt(counts, clusters, query, headlines=None):
+    total = sum(int(v) for v in counts.values())
+    lines = [
+        f"الموضوع: {query}",
+        f"إجمالي التعليقات المحللة: {total}",
+        f"سلبي: {int(counts.get('negative', 0))}",
+        f"إيجابي: {int(counts.get('positive', 0))}",
+        f"محايد: {int(counts.get('neutral', 0))}",
+    ]
+    for i, item in enumerate(clusters[:5], 1):
+        terms = "، ".join(str(t) for t in item.get("top_terms", []))
+        lines.append(f"المجموعة {i}: {int(item['count'])} تعليق، كلمات المجموعة: {terms}")
+    if headlines:
+        lines.append(f"عدد العناوين الصحفية: {len(headlines)}")
+        for title in headlines[:3]:
+            lines.append(f"عنوان: {title}")
     return (
-        "اكتب ملخصًا عربيًا قصيرًا ومحايدًا اعتمادًا على هذه الأرقام والموضوعات فقط. "
-        "لا تضف معلومات أو استنتاجات غير موجودة فيها:\n"
-        f"{facts}"
+        "اكتب ملخصًا عربيًا قصيرًا ومحايدًا اعتمادًا على الأرقام التالية فقط.\n"
+        "قواعد صارمة: استخدم إجمالي التعليقات المحللة كما هو مكتوب ولا تحسبه بنفسك. "
+        "لا تصف كلمات أي مجموعة بأنها سلبية أو إيجابية؛ هي مجرد كلمات المجموعة. "
+        "اذكر التغطية الصحفية إن وجدت. لا تضف أي رقم أو معلومة غير مذكورة.\n\n"
+        + "\n".join(lines)
     )
 
 
@@ -167,6 +172,7 @@ def summarize(
     clusters: Sequence[Mapping[str, Any]],
     *,
     query: str = "",
+    headlines: Sequence[str] | None = None,
 ) -> str:
     """Use Groq, then Gemini, when configured; otherwise summarize observed counts."""
     groq_key = get_secret("GROQ_API_KEY")
@@ -177,7 +183,7 @@ def summarize(
 
     import requests
 
-    prompt = _prompt(counts, clusters, query)
+    prompt = _prompt(counts, clusters, query, headlines)
     if groq_key:
         if not groq_model:
             groq_model = _cached_groq_model()

@@ -296,7 +296,12 @@ else:
     with tab_summary:
         st.subheader("ملخص النتائج")
         try:
-            summary_text = summarize.summarize(counts, clusters, query=results["query"])
+            summary_text = summarize.summarize(
+                counts,
+                clusters,
+                query=results["query"],
+                headlines=[item["text"] for item in news_items],
+            )
             st.markdown(_bidi_markup(summary_text), unsafe_allow_html=True)
         except summarize.SummaryProviderError as exc:
             _render_notice(str(exc), "error")
