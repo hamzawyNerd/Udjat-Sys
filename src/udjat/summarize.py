@@ -14,7 +14,7 @@ def _template(counts: Mapping[str, int], clusters: Sequence[Mapping[str, Any]]) 
     total = sum(int(value) for value in counts.values())
     if total == 0:
         return "لا توجد تعليقات كافية لإعداد ملخص."
-    order = ("negative", "positive", "neutral")
+    order = tuple(label for label in ("negative", "positive", "neutral") if label in counts)
     labels = {"negative": "سلبي", "positive": "إيجابي", "neutral": "محايد"}
     parts = [
         f"{labels[label]}: {int(counts.get(label, 0))} ({int(counts.get(label, 0)) / total:.1%})"
