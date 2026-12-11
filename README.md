@@ -1,5 +1,9 @@
 # Udjat (اسأل مصر)
 
+**Live demo:** https://udjat-sys-dyr4wqfev7q82yyldkz6c5.streamlit.app
+
+Search any Arabic name or topic to see the sentiment split of the collected comments and the matching press coverage.
+
 Udjat is a research prototype for exploring Arabic public opinion. It collects public comments and headlines from selected sources, applies the project's sentiment models and Arabic text processing, groups similar comments, and presents the observed results in an Arabic Streamlit interface. It does not claim that a search sample represents the Egyptian population.
 
 ## What it does
