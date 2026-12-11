@@ -1,5 +1,10 @@
 """Arabic Streamlit interface for Udjat."""
 
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "src"))
+
 from collections import Counter
 
 import pandas as pd
