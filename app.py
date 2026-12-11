@@ -248,13 +248,10 @@ else:
         except summarize.SummaryProviderError as exc:
             st.error(str(exc))
         st.subheader("الأعداد المستخدمة")
-        displayed_counts = {
-            "عدد التعليقات المحللة": sum(counts.values()),
-            "سلبي": counts["negative"],
-            "إيجابي": counts["positive"],
-            "عدد العناوين الصحفية": len(news_items),
-            "عدد مجموعات الرأي": len(clusters),
-        }
-        if model_is_arabert:
-            displayed_counts["محايد"] = counts.get("neutral", 0)
-        st.json(displayed_counts)
+        metric_columns = st.columns(3)
+        metric_columns[0].metric("عدد التعليقات المحللة", sum(counts.values()))
+        metric_columns[1].metric("سلبي", counts["negative"])
+        metric_columns[2].metric("إيجابي", counts["positive"])
+        st.caption(
+            f"عدد العناوين الصحفية: {len(news_items)} · عدد مجموعات الرأي: {len(clusters)}"
+        )

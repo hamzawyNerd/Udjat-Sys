@@ -6,4 +6,3 @@ pyarabic
 requests
 feedparser
 praw
-google-api-python-client

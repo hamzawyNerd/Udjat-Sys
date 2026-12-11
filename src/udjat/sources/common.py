@@ -27,3 +27,27 @@ def get_secret(name: str) -> str | None:
 
 def make_item(text: str, source: str, url: str = "", date: str = "") -> dict[str, str]:
     return {"text": text, "source": source, "url": url, "date": date}
+
+
+def http_error_details(exc: Exception) -> tuple[str, str, set[str]]:
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None) or "unknown"
+    try:
+        payload: Any = response.json() if response is not None else {}
+    except (AttributeError, ValueError):
+        payload = {}
+
+    error = payload.get("error", {}) if isinstance(payload, dict) else {}
+    message = error.get("message", "") if isinstance(error, dict) else ""
+    reasons: set[str] = set()
+    if isinstance(error, dict):
+        error_items = error.get("errors", [])
+        if isinstance(error_items, list):
+            reasons = {
+                str(item["reason"])
+                for item in error_items
+                if isinstance(item, dict) and item.get("reason")
+            }
+    if not message and response is not None:
+        message = getattr(response, "reason", "")
+    return str(status), str(message or "No API error message was provided."), reasons

@@ -3,11 +3,17 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from udjat.sources.common import get_secret
+from udjat.sources.common import get_secret, http_error_details
 
 
 class SummaryProviderError(RuntimeError):
     """Raised when a configured summary provider cannot complete a request."""
+
+
+def _http_provider_error(provider: str, exc: Exception) -> SummaryProviderError:
+    status, message, _ = http_error_details(exc)
+    prefix = f"تعذر إنشاء الملخص عبر {provider}؛ راجع إعداد المفتاح وحالة الخدمة."
+    return SummaryProviderError(f"{prefix} HTTP {status}: {message}")
 
 
 def _template(counts: Mapping[str, int], clusters: Sequence[Mapping[str, Any]]) -> str:
@@ -89,6 +95,8 @@ def summarize(
             if not content:
                 raise SummaryProviderError("استجابة Groq كانت فارغة.")
             return content
+        except requests.HTTPError as exc:
+            raise _http_provider_error("Groq", exc) from exc
         except (requests.RequestException, KeyError, IndexError, TypeError) as exc:
             raise SummaryProviderError(
                 "تعذر إنشاء الملخص عبر Groq؛ راجع إعداد المفتاح وحالة الخدمة."
@@ -109,6 +117,8 @@ def summarize(
         if not content:
             raise SummaryProviderError("استجابة Gemini كانت فارغة.")
         return content
+    except requests.HTTPError as exc:
+        raise _http_provider_error("Gemini", exc) from exc
     except (requests.RequestException, KeyError, IndexError, TypeError) as exc:
         raise SummaryProviderError(
             "تعذر إنشاء الملخص عبر Gemini؛ راجع إعداد المفتاح وحالة الخدمة."
