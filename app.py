@@ -1,0 +1,213 @@
+"""Arabic Streamlit interface for Udjat."""
+
+from collections import Counter
+
+import pandas as pd
+import streamlit as st
+
+from udjat import arabert, opinions, sentiment, summarize
+from udjat.sources import SOURCES, upload
+from udjat.sources.common import SourceError
+
+_SOURCE_BY_NAME = {source.name: source for source in SOURCES}
+
+
+@st.cache_resource(show_spinner="تحميل نموذج المشاعر...")
+def _load_svc():
+    return sentiment.load_model()
+
+
+@st.cache_resource(show_spinner="تحميل AraBERT...")
+def _load_arabert():
+    return arabert.load_model()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _fetch_cached(source_name: str, query: str, upload_bytes: bytes, upload_name: str):
+    source = _SOURCE_BY_NAME[source_name]
+    if source_name == upload.name:
+        upload.configure_upload(upload_bytes, upload_name)
+    return source.fetch(query)
+
+
+def _sentiment_counts(labels: list[str]) -> dict[str, int]:
+    totals = Counter(labels)
+    return {label: int(totals.get(label, 0)) for label in ("negative", "positive", "neutral")}
+
+
+def _arabic_label(label: str) -> str:
+    return {"negative": "سلبي", "positive": "إيجابي", "neutral": "محايد"}.get(label, label)
+
+
+st.set_page_config(page_title="Udjat | اسأل مصر", page_icon="🇪🇬", layout="wide")
+st.markdown(
+    """
+    <style>
+    .stApp { direction: rtl; }
+    [data-testid="stMetricValue"], .stMarkdown, label { text-align: right; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+st.title("Udjat — اسأل مصر")
+st.write("محرك لتحليل الرأي العام العربي من مصادر مفتوحة، مع توضيح المصادر والبيانات المتاحة.")
+
+query = st.text_input("ابحث عن موضوع أو قضية")
+uploaded = st.file_uploader("أرفق CSV أو JSON يحتوي تعليقات", type=["csv", "json"])
+upload_bytes = uploaded.getvalue() if uploaded is not None else b""
+upload_name = uploaded.name if uploaded is not None else ""
+upload.configure_upload(upload_bytes if uploaded is not None else None, upload_name)
+
+st.subheader("مصادر البحث")
+columns = st.columns(2)
+selected_sources = []
+for index, source in enumerate(SOURCES):
+    is_available = source.available()
+    note = source.availability_note()
+    with columns[index % 2]:
+        selected = st.checkbox(
+            source.label_ar,
+            value=is_available,
+            disabled=not is_available,
+            help=note or None,
+            key=f"source_{source.name}",
+        )
+        if not is_available:
+            st.caption(note)
+    if selected and is_available:
+        selected_sources.append(source)
+
+if st.button("حلّل النتائج", type="primary"):
+    st.session_state.pop("udjat_results", None)
+    if not query.strip():
+        st.warning("اكتب موضوعًا للبحث أولًا.")
+    elif not selected_sources:
+        st.warning("اختر مصدرًا واحدًا متاحًا على الأقل.")
+    else:
+        merged: list[dict[str, str]] = []
+        failures: list[str] = []
+        with st.spinner("جاري جمع النتائج من المصادر المختارة..."):
+            for source in selected_sources:
+                try:
+                    items = _fetch_cached(source.name, query, upload_bytes, upload_name)
+                except SourceError as exc:
+                    failures.append(f"{source.label_ar}: {exc}")
+                    continue
+                merged.extend({**item, "_source": source.name} for item in items)
+
+        for failure in failures:
+            st.error(failure)
+
+        news_items = [
+            item for item in merged
+            if getattr(_SOURCE_BY_NAME[item["_source"]], "kind", "") == "news"
+        ]
+        opinion_items = [
+            item for item in merged
+            if getattr(_SOURCE_BY_NAME[item["_source"]], "kind", "") != "news"
+        ]
+
+        st.session_state["udjat_results"] = {
+            "items": merged,
+            "news": news_items,
+            "opinions": opinion_items,
+            "query": query,
+        }
+
+results = st.session_state.get("udjat_results")
+tab_opinions, tab_press, tab_summary = st.tabs(["رأي الناس", "الصحافة", "الملخص"])
+
+if not results:
+    for tab in (tab_opinions, tab_press, tab_summary):
+        with tab:
+            st.info("اختر المصادر واكتب موضوعًا ثم اضغط «حلّل النتائج».")
+else:
+    opinion_items = results["opinions"]
+    news_items = results["news"]
+    texts = [item["text"] for item in opinion_items if item.get("text", "").strip()]
+
+    labels: list[str] = []
+    counts = {"negative": 0, "positive": 0, "neutral": 0}
+    clusters = []
+    analysis_error = ""
+    if texts:
+        try:
+            if arabert.available():
+                labels = arabert.predict(texts, model_bundle=_load_arabert())
+            else:
+                labels = sentiment.predict(texts, artifacts=_load_svc())
+            counts = _sentiment_counts(labels)
+        except (FileNotFoundError, RuntimeError, ValueError, TypeError) as exc:
+            analysis_error = f"تعذر تحليل المشاعر: {exc}"
+        if not analysis_error:
+            try:
+                clusters = opinions.cluster_comments(texts)
+            except ValueError as exc:
+                analysis_error = str(exc)
+
+    with tab_opinions:
+        if analysis_error:
+            st.warning(analysis_error)
+        if not texts:
+            st.info("لم تصل تعليقات قابلة للتحليل من المصادر المختارة.")
+        elif labels:
+            total = sum(counts.values())
+            metric_columns = st.columns(3)
+            for column, key in zip(metric_columns, ("negative", "positive", "neutral")):
+                percentage = counts[key] / total * 100 if total else 0
+                column.metric(_arabic_label(key), f"{percentage:.1f}%", f"{counts[key]} تعليق")
+            chart = pd.DataFrame(
+                {"النسبة المئوية": [counts[key] / total * 100 for key in ("negative", "positive", "neutral")]},
+                index=[_arabic_label(key) for key in ("negative", "positive", "neutral")],
+            )
+            st.bar_chart(chart)
+
+        st.subheader("أبرز مجموعات الرأي")
+        if clusters:
+            for cluster in clusters[:5]:
+                st.markdown(
+                    f"**مجموعة {cluster['cluster_id']} — {cluster['count']} تعليق**  \n"
+                    f"مصطلحات بارزة: {'، '.join(cluster['top_terms']) or 'لا توجد مصطلحات مميزة'}"
+                )
+                st.caption(f"تعليق ممثل: {cluster['representative']}")
+        elif texts and not analysis_error:
+            st.info("لا توجد مجموعات قابلة للعرض.")
+
+        st.subheader("خمسة أمثلة من التعليقات")
+        examples = opinion_items[:5]
+        if examples:
+            for item in examples:
+                st.markdown(f"- {item['text']}")
+                st.caption(" · ".join(part for part in (item.get("source", ""), item.get("date", "")) if part))
+        else:
+            st.info("لا توجد تعليقات متاحة.")
+
+    with tab_press:
+        if not news_items:
+            st.info("لا توجد عناوين صحفية في النتائج الحالية.")
+        for item in news_items:
+            title = item["text"]
+            if item.get("url"):
+                st.markdown(f"- [{title}]({item['url']})")
+            else:
+                st.markdown(f"- {title}")
+            st.caption(" · ".join(part for part in (item.get("source", ""), item.get("date", "")) if part))
+
+    with tab_summary:
+        st.subheader("ملخص النتائج")
+        try:
+            summary_text = summarize.summarize(counts, clusters, query=results["query"])
+            st.write(summary_text)
+        except summarize.SummaryProviderError as exc:
+            st.error(str(exc))
+        st.subheader("الأعداد المستخدمة")
+        st.json(
+            {
+                "عدد التعليقات المحللة": sum(counts.values()),
+                "سلبي": counts["negative"],
+                "إيجابي": counts["positive"],
+                "محايد": counts["neutral"],
+                "عدد العناوين الصحفية": len(news_items),
+                "عدد مجموعات الرأي": len(clusters),
+            }
+        )
