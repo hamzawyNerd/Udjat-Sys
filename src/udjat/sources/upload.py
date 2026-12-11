@@ -14,6 +14,7 @@ _UPLOAD: contextvars.ContextVar[tuple[bytes, str] | None] = contextvars.ContextV
     "udjat_upload", default=None
 )
 _TEXT_FIELDS = ("text", "comment", "review", "message", "content")
+_CONTAINER_FIELDS = ("comments", "reviews", "tweets", "messages", "data", "items", "results")
 
 
 def configure_upload(content: bytes | None, filename: str = "") -> None:
@@ -41,6 +42,9 @@ def _extract_texts(value: Any) -> list[str]:
         for field in _TEXT_FIELDS:
             if field in values_by_name:
                 return _extract_texts(values_by_name[field])
+        for field in _CONTAINER_FIELDS:
+            if field in values_by_name:
+                return _extract_texts(values_by_name[field])
     return []
 
 
@@ -54,7 +58,11 @@ def fetch(query: str) -> list[dict[str, str]]:
         decoded = content.decode("utf-8-sig")
         if suffix == "csv":
             reader = csv.DictReader(io.StringIO(decoded))
-            if not reader.fieldnames or not any(field.casefold() in _TEXT_FIELDS for field in reader.fieldnames):
+            fieldnames = reader.fieldnames or []
+            if not any(
+                isinstance(field, str) and field.casefold() in _TEXT_FIELDS
+                for field in fieldnames
+            ):
                 raise SourceError("يجب أن يحتوي CSV على عمود نص مثل text أو comment.")
             texts = _extract_texts(list(reader))
         elif suffix == "json":
@@ -64,6 +72,8 @@ def fetch(query: str) -> list[dict[str, str]]:
     except (UnicodeDecodeError, json.JSONDecodeError, csv.Error) as exc:
         raise SourceError("تعذر قراءة ملف التعليقات؛ تحقق من ترميزه وبنيته.") from exc
 
+    if not texts:
+        raise SourceError("لم يُعثر على نصوص تعليقات في الملف.")
     needle = query.strip().casefold()
     return [
         make_item(text.strip(), f"ملف مرفوع: {filename}")
