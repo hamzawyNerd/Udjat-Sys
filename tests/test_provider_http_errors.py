@@ -35,6 +35,17 @@ class FakeResponse:
         raise FakeHTTPError(self)
 
 
+class FakeJSONResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def json(self):
+        return self.payload
+
+    def raise_for_status(self):
+        return None
+
+
 def fake_requests_module():
     module = types.ModuleType("requests")
     module.HTTPError = FakeHTTPError
@@ -42,6 +53,15 @@ def fake_requests_module():
     module.get = lambda *args, **kwargs: FakeResponse(403, "YouTube quota exceeded")
     module.post = lambda *args, **kwargs: FakeResponse()
     return module
+
+
+def fake_streamlit_session():
+    streamlit = types.ModuleType("streamlit")
+    streamlit.__path__ = []
+    streamlit.session_state = {}
+    errors = types.ModuleType("streamlit.errors")
+    errors.StreamlitAPIException = type("StreamlitAPIException", (Exception,), {})
+    return streamlit, errors
 
 
 class ProviderHTTPErrorTests(unittest.TestCase):
@@ -158,6 +178,7 @@ class ProviderHTTPErrorTests(unittest.TestCase):
         for provider in ("Groq", "Gemini"):
             secrets = {
                 "GROQ_API_KEY": "placeholder" if provider == "Groq" else "",
+                "GROQ_MODEL": "configured-chat-model",
                 "GEMINI_API_KEY": "placeholder" if provider == "Gemini" else "",
             }
             with (
@@ -170,6 +191,94 @@ class ProviderHTTPErrorTests(unittest.TestCase):
             self.assertIn(provider, str(context.exception))
             self.assertIn("HTTP 429", str(context.exception))
             self.assertIn("provider quota limit", str(context.exception))
+
+    def test_groq_discovers_and_caches_first_chat_model_in_session(self):
+        requests = fake_requests_module()
+        model_requests = 0
+        model_headers = []
+
+        def get_models(*args, **kwargs):
+            nonlocal model_requests
+            model_requests += 1
+            model_headers.append(kwargs["headers"]["Authorization"])
+            return FakeJSONResponse(
+                {
+                    "data": [
+                        {"id": "whisper-large-v3"},
+                        {"id": "llama-3.3-70b-versatile"},
+                        {"id": "mixtral-8x7b-32768"},
+                    ]
+                }
+            )
+
+        requests.get = get_models
+        used_models = []
+
+        def post(url, **kwargs):
+            used_models.append(kwargs["json"]["model"])
+            return FakeJSONResponse(
+                {"choices": [{"message": {"content": "ملخص"}}]}
+            )
+
+        requests.post = post
+        streamlit, errors = fake_streamlit_session()
+        secrets = {
+            "GROQ_API_KEY": "placeholder",
+            "GROQ_MODEL": None,
+            "GEMINI_API_KEY": None,
+        }
+        with (
+            patch.dict(
+                sys.modules,
+                {"requests": requests, "streamlit": streamlit, "streamlit.errors": errors},
+            ),
+            patch("udjat.summarize.get_secret", side_effect=secrets.get),
+        ):
+            self.assertEqual(summarize({"positive": 1}, []), "ملخص")
+            self.assertEqual(summarize({"positive": 1}, []), "ملخص")
+
+        self.assertEqual(used_models, ["llama-3.3-70b-versatile"] * 2)
+        self.assertEqual(model_requests, 1)
+        self.assertEqual(model_headers, ["Bearer placeholder"])
+        self.assertEqual(
+            streamlit.session_state["_udjat_resolved_groq_model"],
+            "llama-3.3-70b-versatile",
+        )
+
+    def test_groq_model_404_discovers_and_retries_with_available_chat_model(self):
+        requests = fake_requests_module()
+        requests.get = lambda *args, **kwargs: FakeJSONResponse(
+            {"data": [{"id": "whisper-large-v3"}, {"id": "gemma2-9b-it"}]}
+        )
+        used_models = []
+
+        def post(url, **kwargs):
+            model = kwargs["json"]["model"]
+            used_models.append(model)
+            if len(used_models) == 1:
+                raise FakeHTTPError(FakeResponse(404, "model retired"))
+            return FakeJSONResponse(
+                {"choices": [{"message": {"content": "ملخص"}}]}
+            )
+
+        requests.post = post
+        streamlit, errors = fake_streamlit_session()
+        secrets = {
+            "GROQ_API_KEY": "placeholder",
+            "GROQ_MODEL": "retired-model",
+            "GEMINI_API_KEY": None,
+        }
+        with (
+            patch.dict(
+                sys.modules,
+                {"requests": requests, "streamlit": streamlit, "streamlit.errors": errors},
+            ),
+            patch("udjat.summarize.get_secret", side_effect=secrets.get),
+        ):
+            self.assertEqual(summarize({"positive": 1}, []), "ملخص")
+
+        self.assertEqual(used_models, ["retired-model", "gemma2-9b-it"])
+        self.assertEqual(streamlit.session_state["_udjat_resolved_groq_model"], "gemma2-9b-it")
 
 
 if __name__ == "__main__":
